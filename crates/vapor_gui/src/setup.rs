@@ -17,8 +17,11 @@ enum Command {
         #[arg(long, default_value = "stable")]
         channel: String,
         /// Print only the canonical installed release root for automation.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "print_root_file")]
         print_root: bool,
+        /// Write the canonical installed release root for automation that cannot capture GUI stdout.
+        #[arg(long, value_name = "PATH", conflicts_with = "print_root")]
+        print_root_file: Option<std::path::PathBuf>,
     },
     /// Repair the active stable Vapor release.
     Repair {
@@ -39,13 +42,20 @@ fn main() -> eframe::Result<()> {
         Some(Command::Install {
             channel,
             print_root,
+            print_root_file,
         }) => {
             let report =
                 vapor_installer::standalone::install_latest(&channel).unwrap_or_else(|error| {
                     eprintln!("Vapor installation failed: {error}");
                     std::process::exit(1);
                 });
-            if print_root {
+            if let Some(path) = print_root_file {
+                std::fs::write(&path, format!("{}\n", report.release_root.display()))
+                    .unwrap_or_else(|error| {
+                        eprintln!("could not write installed Vapor root to {}: {error}", path.display());
+                        std::process::exit(1);
+                    });
+            } else if print_root {
                 println!("{}", report.release_root.display());
             } else {
                 println!(
@@ -119,5 +129,36 @@ fn main() -> eframe::Result<()> {
             Ok(())
         }
         None => vapor_gui::run(GuiMode::Setup),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Args;
+    use clap::Parser;
+
+    #[test]
+    fn install_accepts_a_root_output_file_for_consoleless_callers() {
+        let parsed = Args::try_parse_from([
+            "vapor-setup",
+            "install",
+            "--channel",
+            "stable",
+            "--print-root-file",
+            "vapor-root.txt",
+        ]);
+        assert!(parsed.is_ok());
+    }
+
+    #[test]
+    fn install_rejects_two_root_output_modes() {
+        let parsed = Args::try_parse_from([
+            "vapor-setup",
+            "install",
+            "--print-root",
+            "--print-root-file",
+            "vapor-root.txt",
+        ]);
+        assert!(parsed.is_err());
     }
 }

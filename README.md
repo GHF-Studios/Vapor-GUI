@@ -20,7 +20,9 @@ latest signed release without opening a window, using the same verified
 acquisition path. Add `--print-root` to print only the installed release root
 for automation, without duplicating Vapor's OS-specific User Data path. This
 supports managed bootstrap automation while keeping the downloadable setup
-executable as the sole entry point.
+executable as the sole entry point. GUI-subsystem builds do not expose stdout
+to their parent shell; those callers can use `--print-root-file PATH` to write
+the same canonical path for subsequent managed bootstrap steps.
 The precompiled `vapor-installer` remains available as the recovery path when
 the graphical products are not installed.
 
