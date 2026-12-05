@@ -52,7 +52,10 @@ fn main() -> eframe::Result<()> {
             if let Some(path) = print_root_file {
                 std::fs::write(&path, format!("{}\n", report.release_root.display()))
                     .unwrap_or_else(|error| {
-                        eprintln!("could not write installed Vapor root to {}: {error}", path.display());
+                        eprintln!(
+                            "could not write installed Vapor root to {}: {error}",
+                            path.display()
+                        );
                         std::process::exit(1);
                     });
             } else if print_root {

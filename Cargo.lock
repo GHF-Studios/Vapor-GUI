@@ -2667,12 +2667,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "paste"
-version = "1.0.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
-
-[[package]]
 name = "pathdiff"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3580,24 +3574,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
-name = "steamworks"
-version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ff29921f6a7e8c85b0c971ec3c42002b9f535e3b8f4358cb22911d43709739a"
-dependencies = [
- "bitflags 2.13.2",
- "paste",
- "steamworks-sys",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "steamworks-sys"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae139f051204a4af015d4f0ed3a1f7a51020d03a44c7cf249168c543d88131e9"
-
-[[package]]
 name = "strict-num"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4095,6 +4071,8 @@ dependencies = [
  "vapor_client_provider",
  "vapor_core",
  "vapor_steam",
+ "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]
@@ -4284,7 +4262,9 @@ dependencies = [
 name = "vapor_steam"
 version = "0.5.0"
 dependencies = [
- "steamworks",
+ "serde",
+ "serde_json",
+ "vapor_core",
 ]
 
 [[package]]
