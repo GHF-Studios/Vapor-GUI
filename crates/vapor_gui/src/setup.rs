@@ -14,6 +14,9 @@ struct Args {
 enum Command {
     /// Install and activate the latest signed Vapor release for this platform.
     Install {
+        /// Explicit absolute directory that will own the complete Vapor installation.
+        #[arg(long, value_name = "DIRECTORY")]
+        root: std::path::PathBuf,
         #[arg(long, conflicts_with = "bundle")]
         channel: Option<String>,
         /// Install the signed candidate from its local immutable bundle.
@@ -28,14 +31,20 @@ enum Command {
     },
     /// Repair the active stable Vapor release.
     Repair {
+        /// Explicitly select the existing Vapor root; omitted only for legacy installations.
+        #[arg(long, value_name = "DIRECTORY")]
+        root: Option<std::path::PathBuf>,
         /// Repair from the exact signed release bundle selected by the caller.
         #[arg(long, value_name = "DIRECTORY")]
         bundle: Option<std::path::PathBuf>,
         #[arg(long, hide = true)]
         handoff_worker: bool,
     },
-    /// Remove Vapor program files while preserving Vapor User Data.
+    /// Remove the standalone Vapor program files while preserving the selected root data.
     Uninstall {
+        /// Explicitly select the existing Vapor root; omitted only for legacy installations.
+        #[arg(long, value_name = "DIRECTORY")]
+        root: Option<std::path::PathBuf>,
         #[arg(long)]
         confirm: bool,
         #[arg(long, hide = true)]
@@ -46,15 +55,17 @@ enum Command {
 fn main() -> eframe::Result<()> {
     match Args::parse().command {
         Some(Command::Install {
+            root,
             channel,
             bundle,
             print_root,
             print_root_file,
         }) => {
             let report = match bundle {
-                Some(bundle) => vapor_installer::standalone::install_bundle(&bundle),
-                None => vapor_installer::standalone::install_latest(
+                Some(bundle) => vapor_installer::standalone::install_bundle_at(&bundle, &root),
+                None => vapor_installer::standalone::install_latest_at(
                     channel.as_deref().unwrap_or("stable"),
+                    &root,
                 ),
             }
             .unwrap_or_else(|error| {
@@ -89,6 +100,7 @@ fn main() -> eframe::Result<()> {
             Ok(())
         }
         Some(Command::Repair {
+            root,
             bundle,
             handoff_worker,
         }) => {
@@ -96,6 +108,7 @@ fn main() -> eframe::Result<()> {
                 if let Some(log) = vapor_installer::standalone::schedule_maintenance_handoff(
                     vapor_installer::standalone::StandaloneMaintenanceAction::Repair,
                     bundle.as_deref(),
+                    root.as_deref(),
                 )
                 .unwrap_or_else(|error| {
                     eprintln!("Vapor repair could not be scheduled: {error}");
@@ -108,9 +121,13 @@ fn main() -> eframe::Result<()> {
                     return Ok(());
                 }
             }
-            let report = match bundle {
-                Some(bundle) => vapor_installer::standalone::repair_bundle(&bundle),
-                None => vapor_installer::standalone::repair_latest(),
+            let report = match (bundle, root.as_deref()) {
+                (Some(bundle), Some(root)) => {
+                    vapor_installer::standalone::repair_bundle_at(&bundle, root)
+                }
+                (Some(bundle), None) => vapor_installer::standalone::repair_bundle(&bundle),
+                (None, Some(root)) => vapor_installer::standalone::repair_latest_at(root),
+                (None, None) => vapor_installer::standalone::repair_latest(),
             }
             .unwrap_or_else(|error| {
                 eprintln!("Vapor repair failed: {error}");
@@ -120,12 +137,13 @@ fn main() -> eframe::Result<()> {
             Ok(())
         }
         Some(Command::Uninstall {
+            root,
             confirm,
             handoff_worker,
         }) => {
             if !confirm {
                 eprintln!(
-                    "No files were removed. Repeat with --confirm to remove Vapor program files while preserving user data."
+                    "No files were removed. Repeat with --confirm to remove the standalone Vapor program files while preserving root data."
                 );
                 std::process::exit(2);
             }
@@ -133,6 +151,7 @@ fn main() -> eframe::Result<()> {
                 if let Some(log) = vapor_installer::standalone::schedule_maintenance_handoff(
                     vapor_installer::standalone::StandaloneMaintenanceAction::Uninstall,
                     None,
+                    root.as_deref(),
                 )
                 .unwrap_or_else(|error| {
                     eprintln!("Vapor removal could not be scheduled: {error}");
@@ -145,11 +164,15 @@ fn main() -> eframe::Result<()> {
                     return Ok(());
                 }
             }
-            vapor_installer::standalone::uninstall_app().unwrap_or_else(|error| {
+            let result = match root.as_deref() {
+                Some(root) => vapor_installer::standalone::uninstall_app_at(root),
+                None => vapor_installer::standalone::uninstall_app(),
+            };
+            result.unwrap_or_else(|error| {
                 eprintln!("Vapor removal failed: {error}");
                 std::process::exit(1);
             });
-            println!("Vapor program files were removed. User data was preserved.");
+            println!("The standalone Vapor program files were removed. Root data was preserved.");
             Ok(())
         }
         None => vapor_gui::run(GuiMode::Setup),
@@ -166,6 +189,8 @@ mod tests {
         let parsed = Args::try_parse_from([
             "vapor-setup",
             "install",
+            "--root",
+            "C:/Vapor Root",
             "--channel",
             "stable",
             "--print-root-file",
@@ -179,6 +204,8 @@ mod tests {
         let parsed = Args::try_parse_from([
             "vapor-setup",
             "install",
+            "--root",
+            "C:/Vapor Root",
             "--print-root",
             "--print-root-file",
             "vapor-root.txt",
@@ -191,6 +218,8 @@ mod tests {
         let parsed = Args::try_parse_from([
             "vapor-setup",
             "install",
+            "--root",
+            "C:/Vapor Root",
             "--bundle",
             "release-bundle",
         ]);
@@ -202,6 +231,8 @@ mod tests {
         let parsed = Args::try_parse_from([
             "vapor-setup",
             "install",
+            "--root",
+            "C:/Vapor Root",
             "--channel",
             "stable",
             "--bundle",
@@ -215,9 +246,32 @@ mod tests {
         let parsed = Args::try_parse_from([
             "vapor-setup",
             "repair",
+            "--root",
+            "C:/Vapor Root",
             "--bundle",
             "release-bundle",
         ]);
         assert!(parsed.is_ok());
+    }
+
+    #[test]
+    fn install_requires_an_explicit_root() {
+        let parsed = Args::try_parse_from(["vapor-setup", "install", "--channel", "stable"]);
+        assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn repair_and_uninstall_accept_explicit_roots() {
+        assert!(Args::try_parse_from(["vapor-setup", "repair", "--root", "D:/Vapor Root"]).is_ok());
+        assert!(
+            Args::try_parse_from([
+                "vapor-setup",
+                "uninstall",
+                "--root",
+                "D:/Vapor Root",
+                "--confirm"
+            ])
+            .is_ok()
+        );
     }
 }
