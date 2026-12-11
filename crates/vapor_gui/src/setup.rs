@@ -14,8 +14,11 @@ struct Args {
 enum Command {
     /// Install and activate the latest signed Vapor release for this platform.
     Install {
-        #[arg(long, default_value = "stable")]
-        channel: String,
+        #[arg(long, conflicts_with = "bundle")]
+        channel: Option<String>,
+        /// Install the signed candidate from its local immutable bundle.
+        #[arg(long, value_name = "DIRECTORY", conflicts_with = "channel")]
+        bundle: Option<std::path::PathBuf>,
         /// Print only the canonical installed release root for automation.
         #[arg(long, conflicts_with = "print_root_file")]
         print_root: bool,
@@ -25,6 +28,9 @@ enum Command {
     },
     /// Repair the active stable Vapor release.
     Repair {
+        /// Repair from the exact signed release bundle selected by the caller.
+        #[arg(long, value_name = "DIRECTORY")]
+        bundle: Option<std::path::PathBuf>,
         #[arg(long, hide = true)]
         handoff_worker: bool,
     },
@@ -41,14 +47,20 @@ fn main() -> eframe::Result<()> {
     match Args::parse().command {
         Some(Command::Install {
             channel,
+            bundle,
             print_root,
             print_root_file,
         }) => {
-            let report =
-                vapor_installer::standalone::install_latest(&channel).unwrap_or_else(|error| {
-                    eprintln!("Vapor installation failed: {error}");
-                    std::process::exit(1);
-                });
+            let report = match bundle {
+                Some(bundle) => vapor_installer::standalone::install_bundle(&bundle),
+                None => vapor_installer::standalone::install_latest(
+                    channel.as_deref().unwrap_or("stable"),
+                ),
+            }
+            .unwrap_or_else(|error| {
+                eprintln!("Vapor installation failed: {error}");
+                std::process::exit(1);
+            });
             if let Some(path) = print_root_file {
                 std::fs::write(&path, format!("{}\n", report.release_root.display()))
                     .unwrap_or_else(|error| {
@@ -76,10 +88,14 @@ fn main() -> eframe::Result<()> {
             }
             Ok(())
         }
-        Some(Command::Repair { handoff_worker }) => {
+        Some(Command::Repair {
+            bundle,
+            handoff_worker,
+        }) => {
             if !handoff_worker {
                 if let Some(log) = vapor_installer::standalone::schedule_maintenance_handoff(
                     vapor_installer::standalone::StandaloneMaintenanceAction::Repair,
+                    bundle.as_deref(),
                 )
                 .unwrap_or_else(|error| {
                     eprintln!("Vapor repair could not be scheduled: {error}");
@@ -92,7 +108,11 @@ fn main() -> eframe::Result<()> {
                     return Ok(());
                 }
             }
-            let report = vapor_installer::standalone::repair_latest().unwrap_or_else(|error| {
+            let report = match bundle {
+                Some(bundle) => vapor_installer::standalone::repair_bundle(&bundle),
+                None => vapor_installer::standalone::repair_latest(),
+            }
+            .unwrap_or_else(|error| {
                 eprintln!("Vapor repair failed: {error}");
                 std::process::exit(1);
             });
@@ -112,6 +132,7 @@ fn main() -> eframe::Result<()> {
             if !handoff_worker {
                 if let Some(log) = vapor_installer::standalone::schedule_maintenance_handoff(
                     vapor_installer::standalone::StandaloneMaintenanceAction::Uninstall,
+                    None,
                 )
                 .unwrap_or_else(|error| {
                     eprintln!("Vapor removal could not be scheduled: {error}");
@@ -163,5 +184,40 @@ mod tests {
             "vapor-root.txt",
         ]);
         assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn install_accepts_a_signed_local_bundle() {
+        let parsed = Args::try_parse_from([
+            "vapor-setup",
+            "install",
+            "--bundle",
+            "release-bundle",
+        ]);
+        assert!(parsed.is_ok());
+    }
+
+    #[test]
+    fn install_rejects_a_channel_and_bundle_together() {
+        let parsed = Args::try_parse_from([
+            "vapor-setup",
+            "install",
+            "--channel",
+            "stable",
+            "--bundle",
+            "release-bundle",
+        ]);
+        assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn repair_accepts_a_signed_local_bundle() {
+        let parsed = Args::try_parse_from([
+            "vapor-setup",
+            "repair",
+            "--bundle",
+            "release-bundle",
+        ]);
+        assert!(parsed.is_ok());
     }
 }

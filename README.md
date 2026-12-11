@@ -15,10 +15,11 @@ See [`docs/ide.md`](docs/ide.md) for the current IDE workflow and its semantic
 indexing/build boundaries.
 
 `vapor-setup` opens the standalone installer UI when launched without a
-subcommand. `vapor-setup install [--channel stable]` installs and activates the
-latest signed release without opening a window, using the same verified
-acquisition path. Add `--print-root` to print only the installed release root
-for automation, without duplicating Vapor's OS-specific User Data path. This
+subcommand. `vapor-setup install [--channel stable | --bundle DIRECTORY]`
+installs and activates the latest signed release, or verifies and installs a
+local signed candidate bundle, without opening a window. Add `--print-root` to
+print only the installed release root for automation, without duplicating
+Vapor's OS-specific User Data path. This
 supports managed bootstrap automation while keeping the downloadable setup
 executable as the sole entry point. GUI-subsystem builds do not expose stdout
 to their parent shell; those callers can use `--print-root-file PATH` to write
