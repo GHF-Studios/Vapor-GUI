@@ -289,6 +289,57 @@ impl IdeApp {
         );
     }
 
+    pub(super) fn package_vapor(&mut self) {
+        if !self.can_run_vapor_delivery() {
+            return;
+        }
+        self.interface.console.history.clear();
+        self.send(
+            ClientAction::Workspace(WorkspaceAction::PackageApplication {
+                target_triples: Vec::new(),
+            }),
+            PendingAction::Tool,
+        );
+    }
+
+    pub(super) fn deploy_vapor_locally(&mut self) {
+        if !self.can_run_vapor_delivery() {
+            return;
+        }
+        self.interface.console.history.clear();
+        self.send(
+            ClientAction::Workspace(WorkspaceAction::DeployApplication {
+                target_triples: Vec::new(),
+                skip_documentation: true,
+                release: false,
+            }),
+            PendingAction::Tool,
+        );
+    }
+
+    fn can_run_vapor_delivery(&mut self) -> bool {
+        if self.workspace.pending.is_some() {
+            self.workspace.status = "Wait for the current workspace action to finish.".to_owned();
+            return false;
+        }
+        let Some(root) = self.workspace.root.as_deref() else {
+            self.workspace.status = "Open the Vapor source root first.".to_owned();
+            return false;
+        };
+        if !super::workbench::is_vapor_standalone_root(Some(root)) {
+            self.workspace.status =
+                "Vapor packaging and deployment are available only in the Vapor source root."
+                    .to_owned();
+            return false;
+        }
+        if self.editor.documents.values().any(Document::is_dirty) {
+            self.workspace.status =
+                "Save or discard your edits before packaging or deploying Vapor.".to_owned();
+            return false;
+        }
+        true
+    }
+
     pub(super) fn run_default_configuration(&mut self) {
         let Some(root) = self.workspace.root.as_ref() else {
             self.workspace.status = "Open a project before running it.".to_owned();

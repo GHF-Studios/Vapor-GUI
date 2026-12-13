@@ -1,3 +1,4 @@
+use std::path::Path;
 use vapor_client_protocol::{
     OperationPhase, OperationStatus, OperationSummary, WorkspaceProjectSelection,
 };
@@ -22,6 +23,10 @@ pub(super) fn project_selection_for(
             (!name.is_empty()).then(|| WorkspaceProjectSelection::Named(name.to_owned()))
         }
     }
+}
+
+pub(super) fn is_vapor_standalone_root(root: Option<&Path>) -> bool {
+    root.is_some_and(|root| root.join("Vapor-Standalone.toml").is_file())
 }
 
 const WORKSPACE_TOOL_ACTIONS: &[(&str, vapor_client_protocol::WorkspaceToolOperation)] = &[
@@ -327,6 +332,26 @@ mod tests {
             super::project_selection_for(super::ProjectSelectionMode::Named, "  "),
             None
         );
+    }
+
+    #[test]
+    fn standalone_delivery_controls_require_the_vapor_source_marker() {
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!(
+            "vapor-ide-standalone-root-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        assert!(!super::is_vapor_standalone_root(None));
+        assert!(!super::is_vapor_standalone_root(Some(&root)));
+        fs::write(root.join("Vapor-Standalone.toml"), "schema = 1\n").unwrap();
+        assert!(super::is_vapor_standalone_root(Some(&root)));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

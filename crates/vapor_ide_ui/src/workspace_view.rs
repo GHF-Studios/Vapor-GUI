@@ -107,6 +107,8 @@ impl IdeApp {
     pub(super) fn header(&mut self, ui: &mut egui::Ui) {
         let mut run_action = None;
         let mut run_project = false;
+        let mut package_vapor = false;
+        let mut deploy_vapor_locally = false;
         let mut create_file = false;
         let mut create_rust_item = false;
         let mut create_rust_module = false;
@@ -324,6 +326,40 @@ impl IdeApp {
                         ui.text_edit_singleline(&mut self.workspace.project_name);
                     });
                 }
+                if super::workbench::is_vapor_standalone_root(self.workspace.root.as_deref()) {
+                    ui.separator();
+                    ui.label("Vapor delivery");
+                    if ui
+                        .add_enabled(
+                            self.workspace.pending.is_none() && !has_unsaved_edits,
+                            egui::Button::new("Package configured targets"),
+                        )
+                        .on_disabled_hover_text(if has_unsaved_edits {
+                            "Save your open files before packaging Vapor."
+                        } else {
+                            "Wait for the current operation to finish."
+                        })
+                        .clicked()
+                    {
+                        package_vapor = true;
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(
+                            self.workspace.pending.is_none() && !has_unsaved_edits,
+                            egui::Button::new("Deploy built Vapor locally"),
+                        )
+                        .on_disabled_hover_text(if has_unsaved_edits {
+                            "Save your open files before deploying Vapor."
+                        } else {
+                            "Wait for the current operation to finish."
+                        })
+                        .clicked()
+                    {
+                        deploy_vapor_locally = true;
+                        ui.close();
+                    }
+                }
             });
             ui.menu_button("Help", |ui| {
                 if ui.button("About Vapor IDE").clicked() {
@@ -395,6 +431,12 @@ impl IdeApp {
         });
         if let Some(operation) = run_action {
             self.run_workspace_tool(operation);
+        }
+        if package_vapor {
+            self.package_vapor();
+        }
+        if deploy_vapor_locally {
+            self.deploy_vapor_locally();
         }
         if run_project {
             self.run_default_configuration();
