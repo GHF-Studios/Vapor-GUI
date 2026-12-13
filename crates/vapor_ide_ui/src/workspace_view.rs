@@ -289,13 +289,7 @@ impl IdeApp {
                     ui.close();
                 }
                 ui.separator();
-                for (label, operation) in [
-                    ("Resolve Cargo lockfile", WorkspaceToolOperation::ResolveLockfile),
-                    ("Check", WorkspaceToolOperation::Check),
-                    ("Test", WorkspaceToolOperation::Test),
-                    ("Build", WorkspaceToolOperation::Build),
-                    ("Format", WorkspaceToolOperation::Format),
-                ] {
+                for (label, operation) in workbench_tool_actions().iter().copied() {
                     if ui
                         .add_enabled(
                             self.workspace.root.is_some() && self.workspace.pending.is_none(),

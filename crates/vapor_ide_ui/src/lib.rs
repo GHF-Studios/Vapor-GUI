@@ -60,7 +60,10 @@ use lsp_text::{
     rust_analyzer_initialization_options, semantic_object_byte_range,
 };
 use toml_semantics::toml_parse_diagnostic;
-use workbench::{CompactView, LayoutMode, ToolWindow, WorkbenchState, layout_mode};
+use workbench::{
+    CompactView, LayoutMode, ToolWindow, WorkbenchState, layout_mode,
+    workspace_tool_actions as workbench_tool_actions,
+};
 use workspace_navigation::{
     FileTreeView, canonical_rust_item_kind, canonical_rust_module_parent, document_tab_label,
     draw_file_tree, file_display_label, reference_range, rust_crate_roots,

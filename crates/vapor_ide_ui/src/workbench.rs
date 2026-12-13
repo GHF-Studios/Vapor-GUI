@@ -1,5 +1,38 @@
 use vapor_client_protocol::{OperationPhase, OperationStatus, OperationSummary};
 
+const WORKSPACE_TOOL_ACTIONS: &[(&str, vapor_client_protocol::WorkspaceToolOperation)] = &[
+    (
+        "Resolve Cargo lockfile",
+        vapor_client_protocol::WorkspaceToolOperation::ResolveLockfile,
+    ),
+    (
+        "Check",
+        vapor_client_protocol::WorkspaceToolOperation::Check,
+    ),
+    ("Test", vapor_client_protocol::WorkspaceToolOperation::Test),
+    (
+        "Build",
+        vapor_client_protocol::WorkspaceToolOperation::Build,
+    ),
+    (
+        "Build release",
+        vapor_client_protocol::WorkspaceToolOperation::BuildRelease,
+    ),
+    (
+        "Validate",
+        vapor_client_protocol::WorkspaceToolOperation::Validate,
+    ),
+    (
+        "Format",
+        vapor_client_protocol::WorkspaceToolOperation::Format,
+    ),
+];
+
+pub(super) fn workspace_tool_actions()
+-> &'static [(&'static str, vapor_client_protocol::WorkspaceToolOperation)] {
+    WORKSPACE_TOOL_ACTIONS
+}
+
 pub(super) const DEFAULT_TOOL_WINDOW_HEIGHT: f32 = 190.0;
 pub(super) const TOOL_WINDOW_HEIGHT_RANGE: std::ops::RangeInclusive<f32> = 140.0..=300.0;
 
@@ -102,9 +135,12 @@ pub(super) fn visible_operation_rows(
 
 pub(super) fn operation_title(action: &str) -> &str {
     match action {
+        "workspace.resolve-lockfile" => "Resolve Cargo lockfile",
         "workspace.check" => "Check workspace",
         "workspace.test" => "Test workspace",
         "workspace.build" => "Build workspace",
+        "workspace.build-release" => "Build release",
+        "workspace.validate" => "Validate workspace",
         "workspace.format" => "Format workspace",
         "workspace.run" => "Run workspace",
         _ => action,
@@ -234,8 +270,28 @@ mod tests {
     }
 
     #[test]
+    fn run_menu_includes_release_build_and_validation_operations() {
+        let actions = super::workspace_tool_actions();
+
+        assert!(actions.contains(&(
+            "Build release",
+            vapor_client_protocol::WorkspaceToolOperation::BuildRelease,
+        )));
+        assert!(actions.contains(&(
+            "Validate",
+            vapor_client_protocol::WorkspaceToolOperation::Validate,
+        )));
+    }
+
+    #[test]
     fn operation_labels_use_player_readable_names_and_phases() {
         assert_eq!(operation_title("workspace.test"), "Test workspace");
+        assert_eq!(operation_title("workspace.build-release"), "Build release");
+        assert_eq!(operation_title("workspace.validate"), "Validate workspace");
+        assert_eq!(
+            operation_title("workspace.resolve-lockfile"),
+            "Resolve Cargo lockfile"
+        );
         assert_eq!(operation_title("custom.operation"), "custom.operation");
         assert_eq!(operation_phase_label(OperationPhase::Building), "Building");
         assert_eq!(
