@@ -1,4 +1,28 @@
-use vapor_client_protocol::{OperationPhase, OperationStatus, OperationSummary};
+use vapor_client_protocol::{
+    OperationPhase, OperationStatus, OperationSummary, WorkspaceProjectSelection,
+};
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ProjectSelectionMode {
+    #[default]
+    All,
+    Installable,
+    Named,
+}
+
+pub(super) fn project_selection_for(
+    mode: ProjectSelectionMode,
+    project_name: &str,
+) -> Option<WorkspaceProjectSelection> {
+    match mode {
+        ProjectSelectionMode::All => Some(WorkspaceProjectSelection::All),
+        ProjectSelectionMode::Installable => Some(WorkspaceProjectSelection::Installable),
+        ProjectSelectionMode::Named => {
+            let name = project_name.trim();
+            (!name.is_empty()).then(|| WorkspaceProjectSelection::Named(name.to_owned()))
+        }
+    }
+}
 
 const WORKSPACE_TOOL_ACTIONS: &[(&str, vapor_client_protocol::WorkspaceToolOperation)] = &[
     (
@@ -281,6 +305,28 @@ mod tests {
             "Validate",
             vapor_client_protocol::WorkspaceToolOperation::Validate,
         )));
+    }
+
+    #[test]
+    fn project_selection_mode_maps_to_shared_service_selection() {
+        use vapor_client_protocol::WorkspaceProjectSelection;
+
+        assert_eq!(
+            super::project_selection_for(super::ProjectSelectionMode::All, "ignored"),
+            Some(WorkspaceProjectSelection::All)
+        );
+        assert_eq!(
+            super::project_selection_for(super::ProjectSelectionMode::Installable, "ignored"),
+            Some(WorkspaceProjectSelection::Installable)
+        );
+        assert_eq!(
+            super::project_selection_for(super::ProjectSelectionMode::Named, "  vapor-core  "),
+            Some(WorkspaceProjectSelection::Named("vapor-core".to_owned()))
+        );
+        assert_eq!(
+            super::project_selection_for(super::ProjectSelectionMode::Named, "  "),
+            None
+        );
     }
 
     #[test]

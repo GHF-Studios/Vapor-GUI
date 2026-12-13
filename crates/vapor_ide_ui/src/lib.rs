@@ -11,8 +11,7 @@ use vapor_client::{Client, ClientHostConfig, service_sibling_path};
 use vapor_client_protocol::{
     AuthoringResult, AuthoringResultKind, ClientAction, ClientEvent, LanguageServerAction,
     LanguageServerDiagnostics, OperationStatus, ProtocolFrame, WorkspaceAction,
-    WorkspaceContentSnapshot, WorkspaceFileResult, WorkspaceProjectSelection,
-    WorkspaceSourceProject, WorkspaceToolOperation,
+    WorkspaceContentSnapshot, WorkspaceFileResult, WorkspaceSourceProject, WorkspaceToolOperation,
 };
 use vapor_gui_core::semantic::{
     SemanticObject, SemanticObjectRef, SemanticRange, SemanticWorkspaceIndex,
@@ -61,7 +60,7 @@ use lsp_text::{
 };
 use toml_semantics::toml_parse_diagnostic;
 use workbench::{
-    CompactView, LayoutMode, ToolWindow, WorkbenchState, layout_mode,
+    CompactView, LayoutMode, ProjectSelectionMode, ToolWindow, WorkbenchState, layout_mode,
     workspace_tool_actions as workbench_tool_actions,
 };
 use workspace_navigation::{
@@ -200,6 +199,8 @@ struct WorkspaceState {
     focus_file_query: bool,
     project_switcher_open: bool,
     project_query: String,
+    project_selection_mode: ProjectSelectionMode,
+    project_name: String,
     pending: Option<PendingRequest>,
     status: String,
 }

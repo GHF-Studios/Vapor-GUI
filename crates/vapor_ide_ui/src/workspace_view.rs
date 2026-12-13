@@ -301,6 +301,29 @@ impl IdeApp {
                         ui.close();
                     }
                 }
+                ui.separator();
+                ui.label("Cargo projects");
+                ui.selectable_value(
+                    &mut self.workspace.project_selection_mode,
+                    ProjectSelectionMode::All,
+                    "All projects",
+                );
+                ui.selectable_value(
+                    &mut self.workspace.project_selection_mode,
+                    ProjectSelectionMode::Installable,
+                    "Installable projects",
+                );
+                ui.selectable_value(
+                    &mut self.workspace.project_selection_mode,
+                    ProjectSelectionMode::Named,
+                    "One project",
+                );
+                if self.workspace.project_selection_mode == ProjectSelectionMode::Named {
+                    ui.horizontal(|ui| {
+                        ui.label("Workspace name");
+                        ui.text_edit_singleline(&mut self.workspace.project_name);
+                    });
+                }
             });
             ui.menu_button("Help", |ui| {
                 if ui.button("About Vapor IDE").clicked() {

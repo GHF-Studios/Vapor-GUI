@@ -270,11 +270,19 @@ impl IdeApp {
                 "Save or discard your edits before running a workspace action.".to_owned();
             return;
         }
+        let Some(project_selection) = super::workbench::project_selection_for(
+            self.workspace.project_selection_mode,
+            &self.workspace.project_name,
+        ) else {
+            self.workspace.status =
+                "Enter the exact Cargo workspace name before running one project.".to_owned();
+            return;
+        };
         self.interface.console.history.clear();
         self.send(
             ClientAction::Workspace(WorkspaceAction::RunTool {
                 operation,
-                project_selection: WorkspaceProjectSelection::All,
+                project_selection,
                 target_triples: Vec::new(),
             }),
             PendingAction::Tool,
