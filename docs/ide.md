@@ -105,9 +105,12 @@ unspecified scope, so the additive metadata does not require a wire-version
 migration. Raw producer payload remains available in the detail view.
 
 The **Tasks** tool window lists top-level `tasks/*.vapor` recipes from the open
-repository. **Run** and **Preview** invoke the sibling `vapor` CLI's canonical
-task runner; the IDE does not parse or reinterpret task files. Output streams to
-the shared Console, and a running task can be stopped from the Tasks window.
+repository. **Run** and **Preview** submit the same typed task operation used by
+the CLI to the Vapor Client service. Vapor's shared application layer validates
+the full recipe before running it; task files support only managed SDK checks,
+release builds, and standalone staging, never arbitrary shell commands. Output,
+progress, cancellation, and results use the shared operation history and
+Console.
 
 Opening a workspace does not ask Cargo to build it. Rust Analyzer is started
 through the Vapor Client service with automatic checking, build scripts, and

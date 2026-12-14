@@ -632,7 +632,7 @@ pub(super) fn resolve_registered_workspace_project(
 pub(super) fn operation_produces_build_diagnostics(action: &str) -> bool {
     matches!(
         action.rsplit('.').next(),
-        Some("build" | "check" | "test" | "validate")
+        Some("build" | "check" | "test" | "validate" | "run-task")
     )
 }
 

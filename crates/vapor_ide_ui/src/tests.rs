@@ -1,6 +1,4 @@
-use super::console_view::{
-    discover_workspace_tasks, task_cli_arguments, vapor_cli_sibling_path_for,
-};
+use super::console_view::discover_workspace_tasks;
 use super::rust_semantics::{
     CanonicalRustItemKind, parse_semantic_symbols, render_canonical_rust_item,
     render_canonical_rust_item_with_fields, rust_lsp_symbol_kind,
@@ -49,38 +47,6 @@ fn workspace_without_tasks_has_no_discovered_tasks() {
     assert!(discover_workspace_tasks(&root).unwrap().is_empty());
 
     std::fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn cli_sibling_path_uses_platform_executable_name() {
-    assert_eq!(
-        vapor_cli_sibling_path_for(Path::new("/vapor/bin/vapor-ide"), false),
-        PathBuf::from("/vapor/bin/vapor")
-    );
-    assert_eq!(
-        vapor_cli_sibling_path_for(Path::new("C:/Vapor/bin/vapor-ide.exe"), true),
-        PathBuf::from("C:/Vapor/bin/vapor.exe")
-    );
-}
-
-#[test]
-fn task_cli_arguments_preserve_workspace_paths_with_spaces() {
-    assert_eq!(
-        task_cli_arguments(
-            "release-build",
-            Path::new("/mnt/Vapor Sources/Client"),
-            true
-        ),
-        [
-            "task",
-            "run",
-            "release-build",
-            "--workspace",
-            "/mnt/Vapor Sources/Client",
-            "--dry-run",
-        ]
-        .map(std::ffi::OsString::from)
-    );
 }
 
 #[test]
@@ -475,6 +441,7 @@ fn only_compiler_workflows_replace_build_problems() {
         "workspace.check",
         "workspace.test",
         "workspace.validate",
+        "workspace.run-task",
     ] {
         assert!(operation_produces_build_diagnostics(action), "{action}");
     }

@@ -159,6 +159,7 @@ enum PendingAction {
     },
     CreateContent,
     Tool,
+    Task(String),
 }
 
 struct PendingRequest {
@@ -301,7 +302,6 @@ struct SemanticWorkbenchState {
 struct InterfaceState {
     console: vapor_gui_core::console::ConsolePanelState,
     console_requests: HashSet<String>,
-    task_execution: Option<console_view::TaskExecutionState>,
     workbench: WorkbenchState,
     about_open: bool,
     authoring: WorkspaceAuthoring,
@@ -372,7 +372,6 @@ impl eframe::App for IdeApp {
         self.connect();
         self.poll_connection();
         self.poll_service();
-        self.poll_task_execution();
         if ui.input(|input| input.key_pressed(egui::Key::F2)) {
             self.interface.workbench.toggle_bottom_from_shortcut();
         }

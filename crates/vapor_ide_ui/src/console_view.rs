@@ -1,28 +1,6 @@
 use super::*;
 use crate::diagnostics::diagnostic_details;
-use std::{
-    fs,
-    io::{BufRead, BufReader},
-    process::{Command, Stdio},
-    sync::mpsc::{self, TryRecvError},
-};
-
-pub(super) struct TaskExecutionState {
-    task: String,
-    receiver: Receiver<TaskExecutionEvent>,
-    cancel: mpsc::Sender<()>,
-}
-
-enum TaskExecutionEvent {
-    Output(ConsoleLevel, String),
-    Finished(TaskExecutionResult),
-}
-
-enum TaskExecutionResult {
-    Completed,
-    Cancelled,
-    Failed(String),
-}
+use std::fs;
 
 pub(super) fn discover_workspace_tasks(root: &Path) -> std::io::Result<Vec<String>> {
     let task_directory = root.join("tasks");
@@ -49,264 +27,68 @@ pub(super) fn discover_workspace_tasks(root: &Path) -> std::io::Result<Vec<Strin
     Ok(tasks)
 }
 
-fn vapor_cli_sibling_path(ide_executable: &Path) -> PathBuf {
-    vapor_cli_sibling_path_for(ide_executable, cfg!(windows))
-}
-
-pub(super) fn vapor_cli_sibling_path_for(ide_executable: &Path, windows: bool) -> PathBuf {
-    let mut filename: std::ffi::OsString = "vapor".into();
-    if windows {
-        filename.push(".exe");
-    }
-    ide_executable
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(filename)
-}
-
-pub(super) fn task_cli_arguments(
-    task: &str,
-    workspace: &Path,
-    dry_run: bool,
-) -> Vec<std::ffi::OsString> {
-    let mut arguments = vec![
-        "task".into(),
-        "run".into(),
-        task.into(),
-        "--workspace".into(),
-    ];
-    arguments.push(workspace.as_os_str().to_owned());
-    if dry_run {
-        arguments.push("--dry-run".into());
-    }
-    arguments
-}
-
 impl IdeApp {
-    pub(super) fn start_vapor_task(&mut self, task: &str, dry_run: bool) {
-        if self.interface.task_execution.is_some() {
-            self.workspace.status = "A repository task is already running.".to_owned();
+    pub(super) fn start_vapor_task(&mut self, task: &str, preview: bool) {
+        if self.workspace.pending.is_some() {
+            self.workspace.status = "Wait for the current workspace action to finish.".to_owned();
             return;
         }
-        let Some(workspace) = self.workspace.root.clone() else {
+        if self.workspace.root.is_none() {
             self.workspace.status = "Open a repository before running its tasks.".to_owned();
             return;
-        };
-        let executable = match std::env::current_exe() {
-            Ok(path) => vapor_cli_sibling_path(&path),
-            Err(error) => {
-                self.task_console_error(format!("Could not locate Vapor CLI: {error}"));
-                return;
-            }
-        };
-        if !executable.is_file() {
-            self.task_console_error(format!(
-                "Vapor CLI was not found beside this IDE: {}",
-                executable.display()
-            ));
+        }
+        if self.editor.documents.values().any(Document::is_dirty) {
+            self.workspace.status =
+                "Save or discard your edits before running a repository task.".to_owned();
             return;
         }
-
-        let (sender, receiver) = mpsc::channel();
-        let (cancel, cancel_receiver) = mpsc::channel();
-        let task_name = task.to_owned();
-        let arguments = task_cli_arguments(task, &workspace, dry_run);
-        let worker_name = task_name.clone();
-        let spawn = thread::Builder::new()
-            .name("vapor-ide-repository-task".to_owned())
-            .spawn(move || {
-                let mut child = match Command::new(&executable)
-                    .args(arguments)
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped())
-                    .spawn()
-                {
-                    Ok(child) => child,
-                    Err(error) => {
-                        let _ = sender.send(TaskExecutionEvent::Finished(TaskExecutionResult::Failed(format!(
-                            "Could not start {}: {error}",
-                            executable.display()
-                        ))));
-                        return;
-                    }
-                };
-                let stdout = child.stdout.take().expect("stdout was piped");
-                let stderr = child.stderr.take().expect("stderr was piped");
-                let stdout_sender = sender.clone();
-                let stderr_sender = sender.clone();
-                let stdout_reader = thread::spawn(move || {
-                    forward_task_output(stdout, ConsoleLevel::Info, stdout_sender);
-                });
-                let stderr_reader = thread::spawn(move || {
-                    forward_task_output(stderr, ConsoleLevel::Warn, stderr_sender);
-                });
-                let result = loop {
-                    match child.try_wait() {
-                        Ok(Some(status)) => {
-                            break if status.success() {
-                                TaskExecutionResult::Completed
-                            } else {
-                                TaskExecutionResult::Failed(format!(
-                                    "Task '{worker_name}' exited with {status}."
-                                ))
-                            };
-                        }
-                        Ok(None) => {}
-                        Err(error) => {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            break TaskExecutionResult::Failed(format!(
-                                "Could not monitor task '{worker_name}': {error}"
-                            ));
-                        }
-                    }
-                    match cancel_receiver.try_recv() {
-                        Ok(()) => {
-                            let result = match child.kill() {
-                                Ok(()) => match child.wait() {
-                                    Ok(_) => TaskExecutionResult::Cancelled,
-                                    Err(error) => TaskExecutionResult::Failed(format!(
-                                        "Task '{worker_name}' was stopped but could not be reaped: {error}"
-                                    )),
-                                },
-                                Err(error) => TaskExecutionResult::Failed(format!(
-                                    "Could not stop task '{worker_name}': {error}"
-                                )),
-                            };
-                            break result;
-                        }
-                        Err(TryRecvError::Disconnected) => {
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            break TaskExecutionResult::Failed(format!(
-                                "Task '{worker_name}' lost its cancellation controller."
-                            ));
-                        }
-                        Err(TryRecvError::Empty) => {}
-                    }
-                    thread::sleep(Duration::from_millis(100));
-                };
-                let _ = stdout_reader.join();
-                let _ = stderr_reader.join();
-                let _ = sender.send(TaskExecutionEvent::Finished(result));
-            });
-        if let Err(error) = spawn {
-            self.task_console_error(format!("Could not start repository task: {error}"));
-            return;
-        }
-        let now = console_timestamp();
+        self.interface.console.history.clear();
         self.interface.console.history.push(ConsoleRecord::new(
-            now,
+            console_timestamp(),
             ConsoleLevel::Input,
             "task",
-            format!(
-                "{}task run {task_name}",
-                if dry_run { "preview: " } else { "" }
-            ),
+            format!("{}task run {task}", if preview { "preview: " } else { "" }),
         ));
-        self.interface.task_execution = Some(TaskExecutionState {
-            task: task_name,
-            receiver,
-            cancel,
-        });
+        self.send(
+            ClientAction::Workspace(WorkspaceAction::RunTask {
+                name: task.to_owned(),
+                preview,
+            }),
+            PendingAction::Task(task.to_owned()),
+        );
         self.interface
             .workbench
             .open_tool_window(ToolWindow::Console);
-        self.workspace.status = if dry_run {
-            "Previewing repository task...".to_owned()
+        self.workspace.status = if preview {
+            format!("Previewing task '{task}'...")
         } else {
-            "Running repository task...".to_owned()
+            format!("Running task '{task}'...")
         };
     }
 
-    pub(super) fn poll_task_execution(&mut self) {
-        let Some(execution) = self.interface.task_execution.take() else {
+    pub(super) fn cancel_vapor_task(&mut self) {
+        let Some(pending) = self.workspace.pending.as_ref() else {
             return;
         };
-        let mut finished = false;
-        loop {
-            match execution.receiver.try_recv() {
-                Ok(TaskExecutionEvent::Output(level, line)) => self
-                    .interface
-                    .console
-                    .history
-                    .push(ConsoleRecord::new(console_timestamp(), level, "task", line)),
-                Ok(TaskExecutionEvent::Finished(TaskExecutionResult::Completed)) => {
-                    self.interface.console.history.push(ConsoleRecord::new(
-                        console_timestamp(),
-                        ConsoleLevel::Success,
-                        "task",
-                        format!("Task '{}' completed.", execution.task),
-                    ));
-                    self.workspace.status = format!("Task '{}' completed.", execution.task);
-                    finished = true;
-                    break;
-                }
-                Ok(TaskExecutionEvent::Finished(TaskExecutionResult::Cancelled)) => {
-                    self.interface.console.history.push(ConsoleRecord::new(
-                        console_timestamp(),
-                        ConsoleLevel::Warn,
-                        "task",
-                        format!("Task '{}' was stopped.", execution.task),
-                    ));
-                    self.workspace.status = format!("Task '{}' was stopped.", execution.task);
-                    finished = true;
-                    break;
-                }
-                Ok(TaskExecutionEvent::Finished(TaskExecutionResult::Failed(error))) => {
-                    self.task_console_error(error);
-                    finished = true;
-                    break;
-                }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    self.task_console_error(format!(
-                        "Task '{}' stopped without reporting a result.",
-                        execution.task
-                    ));
-                    finished = true;
-                    break;
-                }
-            }
+        if !matches!(pending.action, PendingAction::Task(_)) {
+            return;
         }
-        if !finished {
-            self.interface.task_execution = Some(execution);
-        }
-    }
-
-    fn task_console_error(&mut self, message: String) {
-        self.workspace.status = message.clone();
-        self.interface.console.history.push(ConsoleRecord::new(
-            console_timestamp(),
-            ConsoleLevel::Error,
-            "task",
-            message,
-        ));
-    }
-}
-
-fn forward_task_output(
-    reader: impl std::io::Read,
-    level: ConsoleLevel,
-    sender: mpsc::Sender<TaskExecutionEvent>,
-) {
-    for line in BufReader::new(reader).lines() {
-        match line {
-            Ok(line) => {
-                if sender
-                    .send(TaskExecutionEvent::Output(level, line))
-                    .is_err()
-                {
-                    return;
-                }
-            }
-            Err(error) => {
-                let _ = sender.send(TaskExecutionEvent::Output(
-                    ConsoleLevel::Error,
-                    format!("Could not read task output: {error}"),
-                ));
-                return;
-            }
+        let Some(operation_id) = pending.operation_id.clone() else {
+            self.workspace.status = "The task is still being accepted by Vapor.".to_owned();
+            return;
+        };
+        let Some(client) = self.service.client.as_mut() else {
+            self.workspace.status = "The Vapor connection was lost.".to_owned();
+            return;
+        };
+        match client.send(
+            ClientAction::Session(vapor_client_protocol::SessionAction::CancelOperation {
+                operation_id,
+            }),
+            None,
+        ) {
+            Ok(_) => self.workspace.status = "Stopping repository task...".to_owned(),
+            Err(error) => self.workspace.status = format!("Could not stop task: {error}"),
         }
     }
 }
@@ -422,7 +204,7 @@ impl IdeApp {
                     for task in tasks {
                         ui.horizontal(|ui| {
                             ui.label(&task);
-                            let can_start = self.interface.task_execution.is_none();
+                            let can_start = self.workspace.pending.is_none();
                             let mut launch = None;
                             if ui
                                 .add_enabled(can_start, egui::Button::new("Run"))
@@ -436,8 +218,8 @@ impl IdeApp {
                             {
                                 launch = Some(true);
                             }
-                            if let Some(dry_run) = launch {
-                                task_to_run = Some((task.clone(), dry_run));
+                            if let Some(preview) = launch {
+                                task_to_run = Some((task.clone(), preview));
                             }
                         });
                     }
@@ -452,13 +234,18 @@ impl IdeApp {
                     );
                 }
             }
-            if let Some(execution) = &self.interface.task_execution {
-                let task = execution.task.clone();
-                let cancel = execution.cancel.clone();
+            let active_task = self.workspace.pending.as_ref().and_then(|pending| {
+                if let PendingAction::Task(task) = &pending.action {
+                    Some(task.clone())
+                } else {
+                    None
+                }
+            });
+            if let Some(task) = active_task {
                 ui.horizontal(|ui| {
                     ui.weak(format!("Task '{task}' is running…"));
                     if ui.button("Stop").clicked() {
-                        let _ = cancel.send(());
+                        self.cancel_vapor_task();
                     }
                 });
             }

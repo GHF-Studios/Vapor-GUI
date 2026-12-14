@@ -518,7 +518,10 @@ impl IdeApp {
                                 if let Some(message) = event.message {
                                     self.workspace.status = message;
                                 }
-                                if matches!(pending.action, PendingAction::Tool) {
+                                if matches!(
+                                    pending.action,
+                                    PendingAction::Tool | PendingAction::Task(_)
+                                ) {
                                     self.workspace.pending = None;
                                 }
                             }
