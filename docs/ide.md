@@ -104,6 +104,11 @@ and scope. Older protocol records omit the context and default to an
 unspecified scope, so the additive metadata does not require a wire-version
 migration. Raw producer payload remains available in the detail view.
 
+The **Tasks** tool window lists top-level `tasks/*.vapor` recipes from the open
+repository. **Run** and **Preview** invoke the sibling `vapor` CLI's canonical
+task runner; the IDE does not parse or reinterpret task files. Output streams to
+the shared Console, and a running task can be stopped from the Tasks window.
+
 Opening a workspace does not ask Cargo to build it. Rust Analyzer is started
 through the Vapor Client service with automatic checking, build scripts, and
 procedural macros disabled. The IDE's **Format**, **Check**, **Test**, and

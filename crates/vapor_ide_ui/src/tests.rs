@@ -1,3 +1,6 @@
+use super::console_view::{
+    discover_workspace_tasks, task_cli_arguments, vapor_cli_sibling_path_for,
+};
 use super::rust_semantics::{
     CanonicalRustItemKind, parse_semantic_symbols, render_canonical_rust_item,
     render_canonical_rust_item_with_fields, rust_lsp_symbol_kind,
@@ -19,6 +22,66 @@ use super::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use vapor_gui_core::semantic::SemanticObjectKind;
+
+#[test]
+fn workspace_task_discovery_lists_only_sorted_vapor_files() {
+    let root = std::env::temp_dir().join(format!("vapor-task-discovery-{}", std::process::id()));
+    let tasks = root.join("tasks");
+    std::fs::create_dir_all(tasks.join("nested")).unwrap();
+    std::fs::write(tasks.join("zeta.vapor"), "status\n").unwrap();
+    std::fs::write(tasks.join("alpha.vapor"), "status\n").unwrap();
+    std::fs::write(tasks.join("notes.md"), "not a task\n").unwrap();
+    std::fs::write(tasks.join("nested/hidden.vapor"), "status\n").unwrap();
+
+    assert_eq!(
+        discover_workspace_tasks(&root).unwrap(),
+        vec!["alpha", "zeta"]
+    );
+
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn workspace_without_tasks_has_no_discovered_tasks() {
+    let root = std::env::temp_dir().join(format!("vapor-no-tasks-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+
+    assert!(discover_workspace_tasks(&root).unwrap().is_empty());
+
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn cli_sibling_path_uses_platform_executable_name() {
+    assert_eq!(
+        vapor_cli_sibling_path_for(Path::new("/vapor/bin/vapor-ide"), false),
+        PathBuf::from("/vapor/bin/vapor")
+    );
+    assert_eq!(
+        vapor_cli_sibling_path_for(Path::new("C:/Vapor/bin/vapor-ide.exe"), true),
+        PathBuf::from("C:/Vapor/bin/vapor.exe")
+    );
+}
+
+#[test]
+fn task_cli_arguments_preserve_workspace_paths_with_spaces() {
+    assert_eq!(
+        task_cli_arguments(
+            "release-build",
+            Path::new("/mnt/Vapor Sources/Client"),
+            true
+        ),
+        [
+            "task",
+            "run",
+            "release-build",
+            "--workspace",
+            "/mnt/Vapor Sources/Client",
+            "--dry-run",
+        ]
+        .map(std::ffi::OsString::from)
+    );
+}
 
 #[test]
 fn cargo_diagnostics_map_to_workspace_files_and_problem_rows_keep_provenance() {
