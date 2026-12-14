@@ -4215,6 +4215,7 @@ dependencies = [
  "syn 2.0.119",
  "toml_edit 0.22.27",
  "vapor_client",
+ "vapor_client_application",
  "vapor_client_domain",
  "vapor_client_protocol",
  "vapor_gui_core",

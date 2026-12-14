@@ -1,31 +1,5 @@
 use super::*;
 use crate::diagnostics::diagnostic_details;
-use std::fs;
-
-pub(super) fn discover_workspace_tasks(root: &Path) -> std::io::Result<Vec<String>> {
-    let task_directory = root.join("tasks");
-    let entries = match fs::read_dir(task_directory) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error),
-    };
-    let mut tasks = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let path = entry.path();
-            if !entry.file_type().ok()?.is_file()
-                || !path
-                    .extension()
-                    .is_some_and(|extension| extension == "vapor")
-            {
-                return None;
-            }
-            path.file_stem()?.to_str().map(str::to_owned)
-        })
-        .collect::<Vec<_>>();
-    tasks.sort();
-    Ok(tasks)
-}
 
 impl IdeApp {
     pub(super) fn start_vapor_task(&mut self, task: &str, preview: bool) {
@@ -197,14 +171,22 @@ impl IdeApp {
                 self.submit_console_command(&command);
             }
         } else if self.interface.workbench.active_tool_window == ToolWindow::Tasks {
-            let task_names = self.workspace.root.as_deref().map(discover_workspace_tasks);
+            let task_catalog = self
+                .workspace
+                .root
+                .as_deref()
+                .map(vapor_client_application::list_workspace_tasks);
             ui.strong("Repository tasks");
-            match task_names {
+            match task_catalog {
                 Some(Ok(tasks)) if !tasks.is_empty() => {
                     for task in tasks {
                         ui.horizontal(|ui| {
-                            ui.label(&task);
-                            let can_start = self.workspace.pending.is_none();
+                            ui.label(&task.name);
+                            let valid = task.summary.is_ok();
+                            if let Err(error) = &task.summary {
+                                ui.colored_label(egui::Color32::YELLOW, error);
+                            }
+                            let can_start = self.workspace.pending.is_none() && valid;
                             let mut launch = None;
                             if ui
                                 .add_enabled(can_start, egui::Button::new("Run"))
@@ -219,7 +201,7 @@ impl IdeApp {
                                 launch = Some(true);
                             }
                             if let Some(preview) = launch {
-                                task_to_run = Some((task.clone(), preview));
+                                task_to_run = Some((task.name.clone(), preview));
                             }
                         });
                     }

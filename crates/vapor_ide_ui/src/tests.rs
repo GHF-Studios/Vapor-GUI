@@ -1,4 +1,3 @@
-use super::console_view::discover_workspace_tasks;
 use super::rust_semantics::{
     CanonicalRustItemKind, parse_semantic_symbols, render_canonical_rust_item,
     render_canonical_rust_item_with_fields, rust_lsp_symbol_kind,
@@ -20,34 +19,6 @@ use super::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use vapor_gui_core::semantic::SemanticObjectKind;
-
-#[test]
-fn workspace_task_discovery_lists_only_sorted_vapor_files() {
-    let root = std::env::temp_dir().join(format!("vapor-task-discovery-{}", std::process::id()));
-    let tasks = root.join("tasks");
-    std::fs::create_dir_all(tasks.join("nested")).unwrap();
-    std::fs::write(tasks.join("zeta.vapor"), "status\n").unwrap();
-    std::fs::write(tasks.join("alpha.vapor"), "status\n").unwrap();
-    std::fs::write(tasks.join("notes.md"), "not a task\n").unwrap();
-    std::fs::write(tasks.join("nested/hidden.vapor"), "status\n").unwrap();
-
-    assert_eq!(
-        discover_workspace_tasks(&root).unwrap(),
-        vec!["alpha", "zeta"]
-    );
-
-    std::fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn workspace_without_tasks_has_no_discovered_tasks() {
-    let root = std::env::temp_dir().join(format!("vapor-no-tasks-{}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
-
-    assert!(discover_workspace_tasks(&root).unwrap().is_empty());
-
-    std::fs::remove_dir_all(root).unwrap();
-}
 
 #[test]
 fn cargo_diagnostics_map_to_workspace_files_and_problem_rows_keep_provenance() {
