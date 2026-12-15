@@ -26,7 +26,7 @@ pub(super) fn project_selection_for(
 }
 
 pub(super) fn is_vapor_standalone_root(root: Option<&Path>) -> bool {
-    root.is_some_and(|root| root.join("Vapor-Standalone.toml").is_file())
+    root.is_some_and(|root| root.join("Standalone-Release.vapor.toml").is_file())
 }
 
 const WORKSPACE_TOOL_ACTIONS: &[(&str, vapor_client_protocol::WorkspaceToolOperation)] = &[
@@ -349,8 +349,11 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         assert!(!super::is_vapor_standalone_root(None));
         assert!(!super::is_vapor_standalone_root(Some(&root)));
-        fs::write(root.join("Vapor-Standalone.toml"), "schema = 1\n").unwrap();
+        fs::write(root.join("Standalone-Release.vapor.toml"), "schema = 1\n").unwrap();
         assert!(super::is_vapor_standalone_root(Some(&root)));
+        fs::remove_file(root.join("Standalone-Release.vapor.toml")).unwrap();
+        fs::write(root.join("Vapor-Standalone.toml"), "schema = 1\n").unwrap();
+        assert!(!super::is_vapor_standalone_root(Some(&root)));
         fs::remove_dir_all(root).unwrap();
     }
 
