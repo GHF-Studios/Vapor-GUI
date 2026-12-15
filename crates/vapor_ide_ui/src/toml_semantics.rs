@@ -44,7 +44,7 @@ fn toml_document_domain(document: &Path) -> String {
     match file_name {
         "Cargo.toml" => "cargo",
         "Workspace.vapor.toml" => "vapor-workspace",
-        "App-Source.vapor.toml" => "vapor-app-source",
+        "Steam-Delivery.vapor.toml" => "vapor-steam-delivery",
         "App.vapor.toml" => "vapor-app",
         "Registry.vapor.toml" => "vapor-registry",
         _ => "toml",
@@ -796,7 +796,7 @@ pub(super) fn toml_parse_diagnostic(
 mod tests {
     use super::{
         authored_manifest_diagnostics, authored_reference_id, parse_toml_semantic_objects,
-        registered_workspace_project_path,
+        registered_workspace_project_path, toml_document_domain,
     };
     use std::path::Path;
     use vapor_gui_core::semantic::SemanticObject;
@@ -807,6 +807,18 @@ mod tests {
                 .then_some(object)
                 .or_else(|| find(&object.children, qualified_name))
         })
+    }
+
+    #[test]
+    fn steam_delivery_manifest_has_its_own_ide_domain() {
+        assert_eq!(
+            toml_document_domain(Path::new("Steam-Delivery.vapor.toml")),
+            "vapor-steam-delivery"
+        );
+        assert_eq!(
+            toml_document_domain(Path::new("App-Source.vapor.toml")),
+            "toml"
+        );
     }
 
     #[test]
